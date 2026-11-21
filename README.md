@@ -6,6 +6,8 @@ The repository includes scripts for reproducing the synthetic covariance experim
 
 For direct estimation, start with [Using NC.m](#using-ncm). For the paper experiments and figure gallery, see [the full workflow](#run-the-full-experiment-workflow) and [generated figures](#generated-figure-gallery).
 
+The active solver is NC v1.1.0. To reproduce the published figures and numeric summaries, use the [code revision used to generate them](https://github.com/steelpl/NC-public/tree/be461e390045f09416e398049ae7c8d21db7230d). The [changelog](CHANGELOG.md) describes the current solver.
+
 ## Citation
 
 Pham, H.T. & Kim, S. (2026). N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat. *Journal of Hydrology* (accepted).
@@ -94,26 +96,13 @@ Q = \sigma_y^2 aa^{\mathsf T} + \Sigma_e
 \qquad \theta = \sigma_y a.
 ```
 
-NC selects a rank-one common-signal component and assigns the remaining covariance to the error component. The current implementation uses two stages:
+NC first symmetrizes the input and standardizes each nonconstant product by its own SD. In correlation units, the common loadings `u` are bounded by one. The fitting criterion is
 
-1. **Fit the signal component.** Minimize the absolute off-diagonal residuals with diagonal bounds:
+```math
+\min_u \sum_{i\ne j} |R_{ij}-u_i u_j|, \qquad |u_i|\leq 1.
+```
 
-   ```math
-   \min_{\theta}\ \sum_{i\ne j}|Q_{ij}-\theta_i\theta_j|,
-   \qquad |\theta_i|\leq\sqrt{Q_{ii}}.
-   ```
-
-   The bounds ensure nonnegative residual diagonal entries. The solver uses multiple spectral initializations, projected subgradient steps and a backtracking line search, retaining the lowest objective found. It stops when improvement remains below its threshold for the configured patience, or when the iteration cap is reached. This nonconvex fit has no guarantee of finding a global optimum.
-
-2. **Make the residual covariance PSD.** With `enforcePSD=true` (the default), project the fitted vector into the numerical range of `Q`, then shrink it if needed to satisfy
-
-   ```math
-   \theta^{\mathsf T}Q^{\dagger}\theta \leq 1.
-   ```
-
-   Here `Q` is PSD and the dagger denotes its pseudoinverse. Together with the range condition, this makes `Ehat = Q - thetaHat*thetaHat'` PSD within numerical tolerance. A small interior margin handles floating-point roundoff. The code adjusts the signal vector rather than independently clipping the residual matrix, preserving the covariance decomposition. This step can change the L1 objective; `info` records that change.
-
-Before fitting, NC symmetrizes the input, divides it by one positive scalar for numerical conditioning, and optionally clips negative input eigenvalues to zero. Outputs are converted back to the input covariance units. This global normalization does not standardize individual products. Choose product units deliberately: rescaling one product changes the relative weighting of covariance residuals in the L1 fit. If input repair occurs, the decomposition refers to the repaired covariance, rather than the original matrix.
+For three nonzero pairwise covariances, the solver tests the exact one-factor solution. When signs or bounds preclude it, the solver compares bounded candidates. With three products and zero pairwise covariances, or with two or more than three products, it also evaluates numerical starts and bounded weighted-median coordinate updates. The larger-system search carries no global optimality certificate. By default, a candidate is assessed after enforcing a positive semidefinite (PSD) residual. The selected signal and residual are then converted to native units. Positive changes of units preserve the standardized loadings and fit scores. When the input is repaired for PSD feasibility, the decomposition applies to the repaired covariance.
 
 The objective favors a small absolute off-diagonal error allocation; error cross-covariances are allowed in the residual. Interpreting the result requires a meaningful common latent signal and signal–error orthogonality. The fitted allocation is a regularized estimate: even with three or more products, correlated errors can admit multiple physically different decompositions. Numerical feasibility alone does not establish unique physical error identification or superior accuracy for every dataset.
 
@@ -128,9 +117,9 @@ opts = struct('nStarts',4,'nRandomStarts',2,'randomSeed',42,'verbose',true);
 
 Frequently used options and their defaults are:
 
-- `nStarts = min(4,p)`: requested spectral starts, capped at `p`. Zero starts are removed when nonzero starts exist, so `info.nStarts` reports the actual total used.
-- `nRandomStarts = 0`, `randomSeed = 1`: additional random starts, generated with a local random stream.
-- `maxIters = 2000`, `minIters = 20`, `patience = 30`: iteration cap, earliest stopping iteration and stagnation patience for each start.
+- `nStarts = min(4,p)`: maximum number of spectral starts requested when the numerical search is used. `info.nStarts` counts evaluated starting candidates, including other candidate families.
+- `nRandomStarts = 0`, `randomSeed = 1`: optional additional starts when spectral starts are used.
+- `maxIters = 2000`: numerical iteration cap.
 - `enforcePSD = true`: apply the residual PSD feasibility map. Set to `false` only for a raw diagnostic; the residual matrix can then be indefinite despite its nonnegative diagonal.
 - `repairInputPSD = true`: repair negative input eigenvalues. Setting it to `false` rejects materially indefinite input, allowing only deviations within the numerical tolerance.
 - `psdTol = 1e-10`: relative feasibility tolerance in normalized covariance units.
@@ -140,6 +129,7 @@ Other step-size and objective-tolerance controls are defined in the parameter bl
 
 Useful diagnostics include:
 
+- `FitClass`, `standardizedObjective`, `relativeResidual`: fit class, dimensionless off-diagonal loss, and loss relative to the total absolute off-diagonal correlation.
 - `inputPSDRepaired`, `inputPSDRelativeChange`: whether and how much the input covariance changed.
 - `objectiveBeforePSD`, `objective`, `objectiveChangePSD`: off-diagonal L1 loss before and after the residual feasibility map, in the input covariance units.
 - `thetaScalePSD`, `thetaRelativeChangePSD`, `psdRepairApplied`: shrinkage and total signal-vector adjustment during that map.
