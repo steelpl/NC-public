@@ -45,29 +45,20 @@ end
 record("NC invariant to covariance unit changes 1e-20 through 1e20",scaleError < 1e-8,scaleError);
 record("WA invariant to covariance unit changes 1e-20 through 1e20",weightScaleError < 1e-8,weightScaleError);
 
-% 3. Exact symmetric L1 derivative: infer one solver step independently via
-% a central-difference gradient, at a differentiable interior initialization.
-[V,D] = eig(Q-.5*eye(3));
-[lambda,ix] = max(diag(D));
-theta0 = sqrt(lambda)*V(:,ix);
-mask = ~eye(3);
-loss = @(t) sum(abs(reshape((t*t'-Q).*mask,[],1)));
-gradientFD = zeros(3,1); h = 1e-6;
-for j = 1:3
-    e = zeros(3,1); e(j) = h;
-    gradientFD(j) = (loss(theta0+e)-loss(theta0-e))/(2*h);
-end
-eta0 = 1e-5;
-expectedTheta = theta0 - eta0/norm(theta0)*gradientFD;
-[~,actualTheta] = NC(Q,struct('enforcePSD',false,'nStarts',1, ...
-    'maxIters',1,'minIters',0,'patience',1,'eta0',eta0));
-gradientStepError = min(norm(actualTheta-expectedTheta),norm(actualTheta+expectedTheta));
-record("One solver step agrees with finite-difference symmetric gradient",gradientStepError < 1e-10,gradientStepError);
+% 3. Three admissible products recover the classical TC common loadings.
+thetaTC = [sqrt(Q(1,2)*Q(1,3)/Q(2,3)); ...
+    sqrt(Q(1,2)*Q(2,3)/Q(1,3)); sqrt(Q(1,3)*Q(2,3)/Q(1,2))];
+[~,actualTheta,~,exactInfo] = NC(Q);
+exactLoadingError = min(norm(actualTheta-thetaTC),norm(actualTheta+thetaTC));
+record("Three admissible products recover TC loadings", ...
+    strcmp(exactInfo.FitClass,'exact') && exactLoadingError < 1e-12,exactLoadingError);
 
-% 4. An excessive requested shift cannot produce a spurious zero start.
-[~,t,~,ni] = NC(Q,struct('betaFactor',1e8));
+% 4. An excessive shift is reduced on the larger-system numerical branch.
+Q4 = blkdiag(Q,1); Q4(1,4)=.1; Q4(4,1)=.1;
+[~,t,~,ni] = NC(Q4,struct('betaFactor',1e8));
 record("Adaptive spectral shift retains a nonzero initialization", ...
-    ni.spectralShiftAdapted && norm(t)>0 && ni.actualSpectralShift <= .95*max(eig(Q))*(1+1e-14),norm(t));
+    strcmp(ni.FitClass,'multi') && ni.spectralShiftAdapted && norm(t)>0 ...
+    && ni.actualSpectralShift <= .95*max(eig(Q4))*(1+1e-14),norm(t));
 
 % 5. Spectral flooring repairs indefinite and singular matrices before solve.
 inputs = {[1 2;2 1],diag([1,1e-16,2]),ones(3),[-1 .1;.1 2]};
@@ -121,7 +112,7 @@ record("Zero covariance produces explicit undefined rho2 and equal-weight degene
     all(EZ(:)==0) && all(tZ==0) && all(isnan(rZ)) && nZ.feasiblePSD && ...
     norm(wZ-ones(3,1)/3)==0 && wzi.degenerateZeroCovariance,0);
 before = rng;
-NC(Q,struct('nRandomStarts',3));
+NC(Q4,struct('nRandomStarts',3));
 after = rng;
 record("Local random starts preserve caller RNG state",isequal(before,after),double(isequal(before,after)));
 
@@ -139,7 +130,7 @@ record("Disabling input PSD repair rejects an indefinite input",rejected,double(
 results = table(caseName,passed,metric,'VariableNames',{'Check','Passed','Metric'});
 writetable(results,fullfile(outputDir,'core_regression_results.csv'));
 save(fullfile(outputDir,'core_regression_results.mat'),'results','worstPSD','worstIdentity', ...
-    'correctionCount','scaleError','weightScaleError','gradientStepError', ...
+    'correctionCount','scaleError','weightScaleError','exactLoadingError', ...
     'worstCondition','worstStationarity','wA','wB');
 disp(results);
 fprintf('MATLAB %s | %s\n',version,computer);
