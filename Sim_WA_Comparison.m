@@ -22,11 +22,12 @@ clear; clc
 %     Rethinking Satellite Data Merging: From Averaging to SNR Optimization.
 %     IEEE Transactions on Geoscience and Remote Sensing, 60, 1–15.
 %
-%   Pham, H.T. & Kim, S. (2026).
+%   Pham, H.T. & Kim, S. (2027).
 %     N-Tuple Collocation for Reference-Free Uncertainty Estimation from
 %     Multi-Source Hydrological Data: Beyond Triple Collocation and
 %     Three-Cornered Hat.
-%     Journal of Hydrology (accepted).
+%     Journal of Hydrology, 682, 136749.
+%     https://doi.org/10.1016/j.jhydrol.2026.136749
 %
 % If you use the methods presented in the paper and/or this example, 
 % please cite this paper where appropriate.

@@ -31,9 +31,9 @@ Example_NC
 
 ## Citation
 
-Pham, H.T. & Kim, S. (2026). N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat. *Journal of Hydrology* (accepted).
+Pham, H.T. & Kim, S. (2027). N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat. *Journal of Hydrology*, 682, 136749. https://doi.org/10.1016/j.jhydrol.2026.136749
 
-Volume, issue, pages/article number, and DOI will be added when assigned. Machine-readable citation metadata are provided in [CITATION.cff](CITATION.cff).
+Machine-readable citation metadata are provided in [CITATION.cff](CITATION.cff).
 
 ## Requirements
 

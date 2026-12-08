@@ -8,10 +8,10 @@
 % the covariance matrix Q = cov(X), not the latent signal.
 %
 % Reference:
-%   Pham, H.T. & Kim, S. (2026). N-Tuple Collocation for Reference-Free
+%   Pham, H.T. & Kim, S. (2027). N-Tuple Collocation for Reference-Free
 %   Uncertainty Estimation from Multi-Source Hydrological Data: Beyond
-%   Triple Collocation and Three-Cornered Hat. Journal of Hydrology
-%   (accepted).
+%   Triple Collocation and Three-Cornered Hat. Journal of Hydrology, 682,
+%   136749. https://doi.org/10.1016/j.jhydrol.2026.136749
 
 repoRoot = fileparts(mfilename('fullpath'));
 if isempty(repoRoot), repoRoot = pwd; end

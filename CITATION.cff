@@ -5,22 +5,29 @@ title: "NC-public"
 authors:
   - family-names: Pham
     given-names: Hung T.
+    orcid: "https://orcid.org/0000-0001-9331-9384"
   - family-names: Kim
     given-names: Seokhyeon
+    orcid: "https://orcid.org/0000-0002-1819-8022"
 repository-code: "https://github.com/steelpl/NC-public"
+license: MIT
 preferred-citation:
   type: article
   authors:
     - family-names: Pham
       given-names: Hung T.
+      orcid: "https://orcid.org/0000-0001-9331-9384"
     - family-names: Kim
       given-names: Seokhyeon
+      orcid: "https://orcid.org/0000-0002-1819-8022"
   title: >-
     N-Tuple Collocation for Reference-Free Uncertainty Estimation from
     Multi-Source Hydrological Data: Beyond Triple Collocation and
     Three-Cornered Hat
   journal: Journal of Hydrology
-  year: 2026
-  notes: >-
-    Accepted for publication. Volume, issue, pages/article number, and DOI
-    will be added when assigned.
+  volume: 682
+  start: "136749"
+  year: 2027
+  month: 1
+  doi: "10.1016/j.jhydrol.2026.136749"
+  url: "https://doi.org/10.1016/j.jhydrol.2026.136749"
