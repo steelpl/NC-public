@@ -1,5 +1,7 @@
 # NC-public
 
+[![Open in MATLAB Online](https://www.mathworks.com/images/responsive/global/open-in-matlab-online.svg)](https://matlab.mathworks.com/open/github/v1?repo=steelpl/NC-public&file=Example_NC.m)
+
 MATLAB code for **N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat**, by Hung T. Pham and Seokhyeon Kim.
 
 The repository includes scripts for reproducing the synthetic covariance experiments, TC–NC and TCH–NC comparisons, NC sensitivity tests, downstream weighted-averaging experiments, graphical abstract, and supplementary feasibility diagnostics. All input samples are generated internally. The repository contains the code, MATLAB-generated figure gallery and compact numeric summaries. Full experiment workspaces remain local under results/.
@@ -7,6 +9,25 @@ The repository includes scripts for reproducing the synthetic covariance experim
 For direct estimation, start with [Using NC.m](#using-ncm). For the paper experiments and figure gallery, see [the full workflow](#run-the-full-experiment-workflow) and [generated figures](#generated-figure-gallery).
 
 The active solver is NC v1.1.0. To reproduce the published figures and numeric summaries, use the [code revision used to generate them](https://github.com/steelpl/NC-public/tree/be461e390045f09416e398049ae7c8d21db7230d). The [changelog](CHANGELOG.md) describes the current solver.
+
+## Quick start
+
+### In the browser (MATLAB Online)
+
+1. Click **Open in MATLAB Online** above.
+2. Sign in with a MathWorks account. A free account is enough for MATLAB Online (basic).
+3. Accept the prompt to clone this repository into your MATLAB Drive. `Example_NC.m` opens in the editor.
+4. Press **Run**. The example takes about a second. It prints the NC error estimates and diagnostics, merges the products with `WA.m`, and draws a two-panel figure.
+
+MATLAB Online (basic, no licence) allows 20 hours per month, 15 minutes of continuous computation, a 15-minute idle timeout and 5 GB of MATLAB Drive storage. `Example_NC.m`, direct `NC` calls and the graphical abstract fit well within these limits, and the [reduced-replication software check](#run-the-full-experiment-workflow) took 78 s on a desktop PC. The full production run of the paper experiments does not; run it on a local MATLAB.
+
+### On a local MATLAB
+
+Download or clone the repository, make its folder the current folder, and run:
+
+```matlab
+Example_NC
+```
 
 ## Citation
 
@@ -18,7 +39,8 @@ Volume, issue, pages/article number, and DOI will be added when assigned. Machin
 
 - MATLAB R2025b was used for verification. Earlier releases have not been validated.
 - The estimators, paired synthetic experiments, numerical checks, feasibility diagnostics, and graphical abstract use base MATLAB. No Optimization Toolbox is required.
-- The four original experiment scripts require Statistics and Machine Learning Toolbox for their percentile/boxplot plotting functions.
+- No toolbox is required. The original TC-NC, TCH-NC and sensitivity scripts call `prctile`, which is part of MATLAB since R2022a.
+- `Sim_WA_Comparison.m` uses the Statistics and Machine Learning Toolbox function `boxplot` when that toolbox is installed and licensed, and otherwise `boxplot_base.m`, which draws the same boxes with base MATLAB (see [Changes for MATLAB Online](#changes-for-matlab-online-2026-12-08)). `matlab.codetools.requiredFilesAndProducts` still lists the toolbox for this script because the `boxplot` call remains in the toolbox branch.
 - No external datasets, personal paths, or network drives are required.
 
 ## Using NC.m
@@ -213,6 +235,8 @@ The integrated runner executes the following scripts in isolated stage folders a
 - `Draw_JoH_Graphical_Abstract(outputDir)`: generates the graphical abstract in PNG, vector PDF, and editable MATLAB FIG. This entry point requires no simulations.
 - `Figure_Supplementary_NC_PSD_Diagnostic.m`: optional original synthetic-pixel PSD diagnostic; `FigS_NC_PSD_Diagnostic.png/pdf`. Its same-sample validation proxy is a numerical diagnostic, distinct from the independent-test merging analysis.
 - `Test_Revision_Core(outputDir)`: 16 numerical checks, including PSD feasibility, decomposition preservation, and weighted-averaging behavior.
+- `Example_NC.m`: quick-start example (README example, WA merging and a figure); base MATLAB, about one second. This is the file opened by the MATLAB Online button.
+- `boxplot_base.m`: base-MATLAB box plot used by `Sim_WA_Comparison.m` when `boxplot` is unavailable.
 
 All NC experiments call the single current `NC.m` implementation. The four covariance-level scripts retain the original experimental designs, but now use the current NC optimizer and its default residual PSD feasibility map. Their newly calculated values and figures can differ from the originally submitted Figures 1–4. For the historical pre-revision NC implementation and experiment sources, see source commit `1cb6c536a2f67724b4d23942228a6f100c00474e` (8 July 2026) in `steelpl/n-tuple-collocation`; the current file tree contains no separate submitted NC estimator. `WA_Submitted.m` remains the original ridge/backslash WA rule for the covariance-level WA comparison; additional paired experiments use current `WA.m`. TC, TCH and the covariance generator are unchanged from that source. The WA plotting script includes a display-only correction that preserves missing groups and method colors.
 
@@ -252,6 +276,22 @@ The original four scripts use seed 123. The paired suite uses base seed 20260917
 The paired suite has 36 scenarios, 1095 training and 1095 independent test days, SNR 0.1/3/10 dB, base error correlations 0/0.4/0.99, and signal–error correlation parameters 0/0.3. Accuracy summaries are conditional on available estimates; failure rates retain attempted denominators. Pairwise contrasts use common valid realizations. Confidence intervals quantify Monte Carlo uncertainty across realizations.
 
 The [method and diagnostic guidance above](#how-nc-works) applies throughout the experiments. The supplied TCH implementation is the repository penalty-optimization variant, and its first reconstructed covariance output is used by the experiment scripts.
+
+## Changes for MATLAB Online (2026-12-08)
+
+These changes make the repository run without any toolbox, including in MATLAB Online. The NC, WA, TC, TCH and covariance-generator code is unchanged, and no numerical result changes.
+
+- Added `Example_NC.m`, the README example as a script, with WA merging of the calibrated products and a two-panel figure.
+- Added `boxplot_base.m`. `Sim_WA_Comparison.m` calls the toolbox `boxplot` when it is installed and licensed (`exist` and `license('test','Statistics_Toolbox')`), and `boxplot_base.m` otherwise. The fallback draws the same traditional boxes (25th/50th/75th percentiles from `prctile`, whiskers to the most extreme data within 1.5 IQR, no outlier markers) as line objects with the same tags, so the existing colouring and axis code works unchanged.
+- `Run_All_Synthetic.m` no longer stops when `boxplot` is missing; it checks for `boxplot_base.m` instead and adds it to the source snapshot of legacy runs.
+- No bugs were found or fixed in this step.
+
+Checks on MATLAB R2025b (Windows, Statistics and Machine Learning Toolbox installed, so both branches could be compared):
+
+- `boxplot_base` vs `boxplot` on 150 random cases (1 to 9 groups with gaps in the positions, ties, constant groups, heavy tails, NaN values): line XData/YData max |diff| = 0, with identical tags, object order, colours, line styles and widths. The y-limits that `boxplot_base` sets can differ in degenerate cases with ties; `Sim_WA_Comparison.m` replaces them in `set_adaptive_ylim`.
+- `Sim_WA_Comparison.m` with nMC = 50 (original commit 0418fa7 vs this version): MSE and R2 arrays identical (max |diff| = 0) on the toolbox path and with the fallback forced. With the toolbox, all 299 figure line/patch objects are identical to the original. With the fallback forced, the saved `Sim_WA_Comparison.png` is pixel-identical to the toolbox version (0 of 11,827,385 pixels differ).
+- `Example_NC.m`: 0.8 s; `matlab.codetools.requiredFilesAndProducts` lists MATLAB only.
+- Reduced-replication runner check (`nMC=2`, `nSensitivity=2`, `nLegacy=2`, legacy and publication stages on): completed all 9 stages in 78 s, output audit passed.
 
 ## License
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-08 (repository tooling; NC solver unchanged)
+
+### Added
+
+- `Example_NC.m`: quick-start example opened by the MATLAB Online button in the README.
+- `boxplot_base.m`: base-MATLAB box plot used by `Sim_WA_Comparison.m` when the Statistics and Machine Learning Toolbox is not available. No toolbox is now required.
+
 ## [1.1.0] - 2026-11-21
 
 ### Changed
