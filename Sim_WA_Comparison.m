@@ -342,10 +342,15 @@ end
 % Missing method/scenario groups must retain their intended empty slots.
 % Otherwise boxplot compresses positions and the method colors can shift.
 presentPositions = unique(pos,'sorted');
-boxplot(ax,data,pos, ...
-    'Symbol','', ...
-    'Widths',box_width, ...
-    'Positions',presentPositions')
+if use_stats_boxplot()
+    boxplot(ax,data,pos, ...
+        'Symbol','', ...
+        'Widths',box_width, ...
+        'Positions',presentPositions')
+else
+    % Base-MATLAB drawing with the same box/whisker geometry and tags.
+    boxplot_base(ax,data,pos,box_width);
+end
 
 hold(ax,'on')
 
@@ -358,6 +363,13 @@ xlim(ax,[0.5 nX*nMethod+0.5])
 set_adaptive_ylim(ax,ytick_step,isR2)
 draw_group_separators(ax,nX,nMethod)
 
+end
+
+
+function tf = use_stats_boxplot()
+% Use the Statistics and Machine Learning Toolbox boxplot when it is
+% installed and licensed; otherwise use boxplot_base.m (base MATLAB).
+tf = exist('boxplot','file')==2 && license('test','Statistics_Toolbox');
 end
 
 

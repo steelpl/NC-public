@@ -64,8 +64,8 @@ try
             'RunAllSynthetic:ShadowedCore','Unexpected EeeTGEN selected: %s',which('EeeTGEN'));
         assert(strcmpi(which('WA_Submitted'),fullfile(codeRoot,'WA_Submitted.m')), ...
             'RunAllSynthetic:MissingBaseline','Missing or shadowed baseline WA estimator.');
-        assert(exist('boxplot','file')==2,'RunAllSynthetic:LegacyToolbox', ...
-            'Legacy WA plotting needs boxplot (Statistics Toolbox). Set runLegacy=false to run the base-MATLAB revision suite.');
+        assert(strcmpi(which('boxplot_base'),fullfile(codeRoot,'boxplot_base.m')), ...
+            'RunAllSynthetic:MissingDependency','Missing or shadowed boxplot_base.m.');
     end
     manifest.sourceFiles=snapshotSources(codeRoot,outputRoot,opts);
     writeState(outputRoot,manifest,stages);
@@ -198,7 +198,7 @@ if opts.makePublicationOutputs
         'Draw_JoH_Graphical_Abstract.m'}];
 end
 if opts.runLegacy
-    files=[files {'EeeTGEN.m','WA_Submitted.m','Sim_TC_vs_NC.m','Sim_TCH_vs_NC.m','Test_NC_Sensitivity.m','Sim_WA_Comparison.m'}];
+    files=[files {'EeeTGEN.m','WA_Submitted.m','Sim_TC_vs_NC.m','Sim_TCH_vs_NC.m','Test_NC_Sensitivity.m','Sim_WA_Comparison.m','boxplot_base.m'}];
 end
 rows=repmat(struct('relativePath','','sourcePath','','sha256',''),numel(files),1);
 for k=1:numel(files)
