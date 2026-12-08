@@ -46,9 +46,9 @@ wasHold = ishold(ax);
 hold(ax, 'on');
 hg = hggroup(ax, 'Tag', 'boxplot');
 
-lineColor   = [0.1294 0.1294 0.1294];
-boxColor    = [0.0667 0.4431 0.7451];
-medianColor = [0.8667 0.3294 0.0000];
+lineColor   = [33 33 33]/255;     % boxplot defaults in MATLAB R2025b
+boxColor    = [17 113 190]/255;
+medianColor = [221 84 0]/255;
 half = width/2;
 quarter = width/4;
 
@@ -83,8 +83,10 @@ for k = 1:n
 end
 
 if n > 0
-    lo = min(adj(:,1));
-    hi = max(adj(:,2));
+    % Like boxplot: y-limits from the full data range (outliers included)
+    % with a 5 percent margin. Degenerate ranges keep the current limits.
+    lo = min(data);
+    hi = max(data);
     span = hi - lo;
     if span > 0
         ylim(ax, [lo - 0.05*span, hi + 0.05*span]);
