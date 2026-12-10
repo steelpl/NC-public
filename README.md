@@ -4,6 +4,10 @@
 
 MATLAB code for **N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat**, by Hung T. Pham and Seokhyeon Kim.
 
+![What NC does: four products of one signal with no reference, their covariance Q, the NC split of Q into a shared-signal part and an error covariance, and the resulting error SD and weighted-averaging weight of each product](figures/README_hero.png)
+
+*NC needs only the covariance of three or more collocated products. It splits that covariance into a shared-signal part and an error covariance, which gives each product's error level and its weight for merging. Synthetic example drawn by `Draw_README_Hero.m`.*
+
 The repository includes scripts for reproducing the synthetic covariance experiments, TC–NC and TCH–NC comparisons, NC sensitivity tests, downstream weighted-averaging experiments, graphical abstract, and supplementary feasibility diagnostics. All input samples are generated internally. The repository contains the code, MATLAB-generated figure gallery and compact numeric summaries. Full experiment workspaces remain local under results/.
 
 For direct estimation, start with [Using NC.m](#using-ncm). For the paper experiments and figure gallery, see [the full workflow](#run-the-full-experiment-workflow) and [generated figures](#generated-figure-gallery).
@@ -236,6 +240,7 @@ The integrated runner executes the following scripts in isolated stage folders a
 - `Figure_Supplementary_NC_PSD_Diagnostic.m`: optional original synthetic-pixel PSD diagnostic; `FigS_NC_PSD_Diagnostic.png/pdf`. Its same-sample validation proxy is a numerical diagnostic, distinct from the independent-test merging analysis.
 - `Test_Revision_Core(outputDir)`: 16 numerical checks, including PSD feasibility, decomposition preservation, and weighted-averaging behavior.
 - `Example_NC.m`: quick-start example (README example, WA merging and a figure); base MATLAB, about one second. This is the file opened by the MATLAB Online button.
+- `Draw_README_Hero.m`: draws the header figure of this README (`figures/README_hero.png/pdf`) from a synthetic example with `NC.m` and `WA.m`.
 - `boxplot_base.m`: base-MATLAB box plot used by `Sim_WA_Comparison.m` when `boxplot` is unavailable.
 
 All NC experiments call the single current `NC.m` implementation. The four covariance-level scripts retain the original experimental designs, but now use the current NC optimizer and its default residual PSD feasibility map. Their newly calculated values and figures can differ from the originally submitted Figures 1–4. For the historical pre-revision NC implementation and experiment sources, see source commit `1cb6c536a2f67724b4d23942228a6f100c00474e` (8 July 2026) in `steelpl/n-tuple-collocation`; the current file tree contains no separate submitted NC estimator. `WA_Submitted.m` remains the original ridge/backslash WA rule for the covariance-level WA comparison; additional paired experiments use current `WA.m`. TC, TCH and the covariance generator are unchanged from that source. The WA plotting script includes a display-only correction that preserves missing groups and method colors.
