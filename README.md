@@ -4,6 +4,14 @@
 
 MATLAB code for **N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat**, by Hung T. Pham and Seokhyeon Kim.
 
+> [!IMPORTANT]
+> **Two-product NC (N = 2) is beta and unpublished.** The constrained two-product estimator in NC v2 is under evaluation. The published article covers the original NC method. For two products, start with [the seasonal amplitude example](#two-product-nc).
+
+| Number of products | Status | Recommended call | Example |
+| --- | --- | --- | --- |
+| N ≥ 3 | Published NC method, v1.1.0 solver | `NC(Q)` | [Example_NC.m](Example_NC.m) |
+| N = 2 | **NC v2 beta (unpublished)** | `NC(Xtrain, dates)` | [Example_seasonal.m](Example_seasonal.m) |
+
 ![What NC does: four products of one signal with no reference, their covariance Q, the NC split of Q into a shared-signal part and an error covariance, and the resulting error SD and weighted-averaging weight of each product](figures/README_hero.png)
 
 *NC needs only the covariance of three or more collocated products. It splits that covariance into a shared-signal part and an error covariance, which gives each product's error level and its weight for merging. Synthetic example drawn by `Draw_README_Hero.m`.*
@@ -12,7 +20,7 @@ The repository includes scripts for reproducing the synthetic covariance experim
 
 For direct estimation, start with [Using NC.m](#using-ncm). For the paper experiments and figure gallery, see [the full workflow](#run-the-full-experiment-workflow) and [generated figures](#generated-figure-gallery).
 
-The active solver is NC v1.1.0. To reproduce the published figures and numeric summaries, use the [code revision used to generate them](https://github.com/steelpl/NC-public/tree/be461e390045f09416e398049ae7c8d21db7230d). The [changelog](CHANGELOG.md) describes the current solver.
+The covariance solver for three or more products is unchanged from [v1.1.0](https://github.com/steelpl/NC-public/tree/v1.1.0). To reproduce the published figures and numeric summaries, use the [code revision used to generate them](https://github.com/steelpl/NC-public/tree/be461e390045f09416e398049ae7c8d21db7230d). The [changelog](CHANGELOG.md) records the changes for two products.
 
 ## Quick start
 
@@ -37,7 +45,7 @@ Example_NC
 
 Pham, H.T. & Kim, S. (2027). N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat. *Journal of Hydrology*, 682, 136749. https://doi.org/10.1016/j.jhydrol.2026.136749
 
-Machine-readable citation metadata are provided in [CITATION.cff](CITATION.cff).
+See [CITATION.cff](CITATION.cff) for the original NC article. If you use the **unpublished two-product beta**, also report the repository commit, the response ratio method and how often the equal-response fallback was used. The article does not report or validate this extension.
 
 ## Requirements
 
@@ -58,7 +66,7 @@ Machine-readable citation metadata are provided in [CITATION.cff](CITATION.cff).
 
 ### Input and a runnable example
 
-`Q` is a **finite, real, p-by-p covariance matrix**, not a matrix of time series. It should be symmetric and PSD, with nonnegative diagonal entries; input repair is described below. For observations `X`, arrange rows as matched samples and columns as products, then calculate `Q = cov(X)`. Three or more products are recommended. The code also accepts two products, for which the decomposition is underdetermined.
+`Q` is a **finite, real, p-by-p covariance matrix**. It should be symmetric and PSD, with nonnegative diagonal entries. For three or more products, arrange matched observations `X` in rows and products in columns, then calculate `Q = cov(X)`. For [two products](#two-product-nc), keep the dates and pass the training series directly so NC can estimate the annual amplitudes.
 
 Run this self-contained example from the repository root in MATLAB. The normal random samples are used only to construct the example; NC itself uses the covariance matrix.
 
@@ -87,7 +95,7 @@ fprintf('Residual PSD feasible: %d; decomposition error: %.3g\n', ...
 
 The fitted values need not recover the generating covariance `L*L'` exactly: the covariance alone does not uniquely determine the physical signal/error allocation.
 
-For your own data, first align timestamps and spatial support, apply quality control, and use the same valid observations for all products:
+For three or more products, first align timestamps and spatial support, apply quality control, and use the same valid observations for all products.
 
 ```matlab
 validRows = all(isfinite(X),2);
@@ -105,6 +113,73 @@ Q = cov(Xcommon);
 - `thetaHat` (`p x 1`): fitted signal amplitudes, combining each product's gain and the latent signal standard deviation. This is neither a recovered signal time series nor a vector of merging weights. Its overall sign is ambiguous because `thetaHat` and `-thetaHat` give the same rank-one covariance.
 - `rho2Hat` (`p x 1`): `thetaHat(i)^2 / Qused(i,i)`, the estimated squared signal correlation under the model. `Qused` is the symmetrized, possibly PSD-repaired input. A zero-variance product gives `NaN`. These values are model-based estimates, not correlations measured against an observed truth.
 - `info`: optimization, input-repair and residual-feasibility diagnostics. Inspect these alongside the estimates, as described below.
+
+## Two-product NC
+
+**NC v2 beta (unpublished).** Two products alone can have the same covariance under different allocations of signal and error. This extension keeps the [NC objective](#how-nc-works) and the default positive semidefinite (PSD) constraint. It adds one condition for two products only.
+
+```math
+\theta_2 = k\theta_1, \qquad k = A_2/A_1.
+```
+
+Here `A1` and `A2` are the amplitudes of the annual cycles of the first and second products. NC fits a constant and annual sine and cosine terms on their common training days, accounting for leap years. It uses the ratio to constrain the fit to the full covariance, including the seasonal component. **No reference observations or third product enter the fit.**
+
+### Try the beta
+
+Run the self-contained [example](Example_seasonal.m) from the repository root.
+
+```matlab
+[fit, yMerged] = Example_seasonal();
+disp(fit.info.pair)
+```
+
+For your own data, align the two products, apply quality control and convert them to compatible physical units. Supply only the training period. `Xtrain` has one column per product and one row per date. Use a strictly increasing MATLAB `datetime` vector with at most one row per calendar day. Gaps and `NaN` values are allowed. NC keeps the original dates of jointly valid rows.
+
+```matlab
+[Ehat, thetaHat, rho2Hat, info] = NC(Xtrain, dates);
+disp(info.pair.method)
+disp(info.pair.gainRatio)
+disp(info.pair.seasonal.reason)
+assert(info.pair.usable, 'Check info.pair.reason before merging.')
+```
+
+The default seasonal fit requires all of the following.
+
+- At least 90 common days across at least three calendar years, with at least 20 common days in each represented year.
+- Annual fit R² of at least 0.10 for each product and a phase difference of at most 30°.
+- Every estimate obtained by leaving out one year falls between 0.80 and 1.25 times the full training estimate.
+
+| Input or outcome | `info.pair.method` | Response ratio |
+| --- | --- | --- |
+| Seasonal checks pass | `seasonal-amplitude` | Annual amplitude of product 2 divided by that of product 1 |
+| Seasonal checks fail | `equal-fallback` | Assumes `k = 1` and warns |
+| Only a 2 × 2 covariance is supplied | `equal-covariance-only` | Assumes `k = 1` and warns because dates are unavailable |
+| A positive `opts.pairGainRatio` is supplied | `supplied` | Uses the specified ratio and skips the seasonal fit |
+
+To reject either equal-response fallback, call `NC(Xtrain, dates, struct('pairFallback','error'))` or `NC(Q, struct('pairFallback','error'))`. For a supplied ratio, reverse the product order with `1/k`. If the two input units change by factors `c1` and `c2`, use `k*c2/c1`.
+
+**Interpretation.** The seasonal estimate assumes that the relative annual response also describes the shared signal at other time scales. Product-specific seasonal biases and strong error correlations can violate the assumptions. Equal physical units alone do not justify equal responses. Check `info.pair.fallback`, `info.pair.atPSDLimit` and `info.pair.noSignal`. The flag `info.pair.usable` checks for a nonzero fit and numerical feasibility. Physical identification remains uncertain even if these checks pass.
+
+### Merging and verification
+
+[SNRest.m](SNRest.m) and [SNRopt.m](SNRopt.m) implement [SNR-based merging](https://doi.org/10.1109/TGRS.2021.3107028). The example sets the target variance to the first product's variance on common training days. This choice sets the output scale. Apply the fitted coefficients directly to the original products after subtracting their training means. Applying the ratio again would double the correction.
+
+```matlab
+rows = all(isfinite(Xtrain),2);
+targetVariance = var(Xtrain(rows,1));
+[N, a, snr, fit] = SNRest(Xtrain, dates, targetVariance);
+assert(fit.info.pair.usable)
+u = SNRopt(N, a);
+yMerged = (Xtest - fit.info.sample.trainingMean)*u;
+```
+
+The output contains anomalies. Evaluation rows with missing inputs remain missing. To run the pair tests and compare the N ≥ 3 solver with the v1.1.0 test fixture, use the following commands from the repository root.
+
+```matlab
+addpath('tests')
+test_NC_v2('results')
+test_seasonal('results')
+```
 
 ## How NC works
 
@@ -128,7 +203,9 @@ NC first symmetrizes the input and standardizes each nonconstant product by its 
 \min_u \sum_{i\ne j} |R_{ij}-u_i u_j|, \qquad |u_i|\leq 1.
 ```
 
-For three nonzero pairwise covariances, the solver tests the exact one-factor solution. When signs or bounds preclude it, the solver compares bounded candidates. With three products and zero pairwise covariances, or with two or more than three products, it also evaluates numerical starts and bounded weighted-median coordinate updates. The larger-system search carries no global optimality certificate. By default, a candidate is assessed after enforcing a positive semidefinite (PSD) residual. The selected signal and residual are then converted to native units. Positive changes of units preserve the standardized loadings and fit scores. When the input is repaired for PSD feasibility, the decomposition applies to the repaired covariance.
+For two products, the [unpublished beta](#two-product-nc) minimizes the loss along the constrained response direction. For three nonzero pairwise covariances, the solver tests the exact one-factor solution. When signs or bounds preclude it, the solver compares bounded candidates. With a zero pairwise covariance among three products, or with more than three products, it also evaluates numerical starts and bounded weighted-median coordinate updates. The larger-system search carries no global optimality certificate.
+
+By default, NC enforces a positive semidefinite (PSD) residual and converts the selected signal and residual to native units. Positive changes of units preserve the standardized loadings and fit scores when any response ratio is transformed consistently. When the input is repaired for PSD feasibility, the decomposition applies to the repaired covariance.
 
 The objective favors a small absolute off-diagonal error allocation; error cross-covariances are allowed in the residual. Interpreting the result requires a meaningful common latent signal and signal–error orthogonality. The fitted allocation is a regularized estimate: even with three or more products, correlated errors can admit multiple physically different decompositions. Numerical feasibility alone does not establish unique physical error identification or superior accuracy for every dataset.
 
@@ -300,4 +377,4 @@ Checks on MATLAB R2025b (Windows, Statistics and Machine Learning Toolbox instal
 
 ## License
 
-The original MIT license is retained in `LICENSE`.
+The original MIT license is retained in [LICENSE](LICENSE). The SNR helpers are adapted from [snr-opt](https://github.com/steelpl/snr-opt) under its [MIT license](snr_opt_LICENSE.txt).

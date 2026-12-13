@@ -1,5 +1,8 @@
 cff-version: 1.2.0
-message: "If you use this repository, please cite the article in preferred-citation."
+message: >-
+  Please cite the preferred article for the original NC method.
+  The two-product extension (N = 2) is beta and unpublished.
+  If you use it, also report the repository commit and response constraint.
 type: software
 title: "NC-public"
 authors:

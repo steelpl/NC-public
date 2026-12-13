@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-13 | NC v2 two-product beta (unpublished)
+
+- Added a constraint on the relative signal response for two products. `NC(Xtrain, dates)` estimates the ratio from annual amplitudes on common training days. The fit requires no reference observations or third product.
+- **Change for N = 2.** With only `NC(Q)`, the solver now assumes equal responses and issues a warning. Two-product results can differ from v1.1.0. Pass a positive `pairGainRatio` to set the constraint or use `pairFallback = 'error'` to reject an unsupported automatic fit.
+- Added a synthetic example, SNR estimation and merging helpers, and numerical regression tests. Two-product fits report `info.pair.status = 'beta'` and `info.pair.publicationStatus = 'unpublished'`.
+- The covariance solver for N ≥ 3 is unchanged. The published article and archived figures refer to the original method.
+
 ## 2026-12-08 (repository tooling; NC solver unchanged)
 
 ### Added
