@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25 | Two-product NC beta (unpublished)
+
+- Integrated pooled-lag IVd in NC.m and removed the annual amplitude estimator and its example and tests. Dated pairs no longer revert to equal gain when the data are insufficient.
+- Use NC(X,dates) or NC(X,dates,opts) instead of NC_pooled. Supply lagCov and links in opts to NC(Q,opts) instead of calling NC_pooled_moments. The standalone files have been retired.
+- Preserved supplied-gain and covariance-only fits and the published solver for three or more products.
+
 ## 2026-12-13 | NC v2 two-product beta (unpublished)
 
 - Added a constraint on the relative signal response for two products. `NC(Xtrain, dates)` estimates the ratio from annual amplitudes on common training days. The fit requires no reference observations or third product.

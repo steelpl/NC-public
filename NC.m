@@ -9,9 +9,16 @@ function [EeeT_est, theta_est, rho2_est, info] = NC(covx, opts, seriesOptions)
 % NC(X,dates[,opts]) fits products in columns using the common finite
 % training rows. dates is a strictly increasing daily datetime
 % vector, with gaps allowed. Supply screened physical observations.
-% N=2 uses the annual amplitude ratio of B to A, using no other product.
-% No reference observations enter the fit. For a weak season, the
-% default is k=1 with a warning. Set opts.pairFallback='error' to stop.
+% Two-product NC is BETA and unpublished. NC(X,dates) pools lagged
+% autocovariances using opts.lags (default [1 2 3 7] days) and opts.minLinks
+% (default 30 per lag). It assumes a shared stationary signal, a constant
+% positive response ratio and negligible error autocovariance and signal-error
+% cross terms at retained lags. No viable pool or incompatible bounds give
+% NaN estimates. Check info.valid, info.status and info.pair.usable.
+% info.lower and info.upper are joint endpoints, not confidence limits.
+% For precomputed moments use NC(Q,struct('lagCov',L,'links',n)), where
+% L has two columns, one row per lag, and n counts matched pairs per row.
+% An explicit pairGainRatio selects a fixed-gain fit without lag restrictions.
 % Do not apply the fitted scale twice. All outputs use native coordinates.
 % For N>=3 this call runs NC(cov(Xcomplete),opts) without pair constraints.
 % NC(Q[,opts]) remains the covariance-only interface. Q contains no dates.
@@ -31,8 +38,7 @@ function [EeeT_est, theta_est, rho2_est, info] = NC(covx, opts, seriesOptions)
 %          opts.pairGainRatio: N=2 only, native theta(2)/theta(1) > 0
 %                              explicit override. Reverse via 1/k.
 %                              A scale change Xj -> cj*Xj needs k -> c2/c1*k.
-%          opts.pairFallback: 'equal' (default) or 'error' for a pair
-%                              with insufficient support or no dates
+%          opts.pairFallback: 'error' rejects implicit k=1 for Q alone.
 %          opts.verbose       : print optimization summary
 %
 % OUTPUT
@@ -55,8 +61,7 @@ function [EeeT_est, theta_est, rho2_est, info] = NC(covx, opts, seriesOptions)
 % The N=2 covariance alone remains underdetermined (info.p2Underdetermined).
 % The extra equality gives a conditional fit. Physical identification
 % remains uncertain. Check info.pair.usable, reason, noSignal and atPSDLimit.
-% A common unit does not imply equal responses. See info.pair.method,
-% info.pair.fallback and info.pair.seasonal before interpreting a pair.
+% For pooled fits, inspect info.links, info.retained and info.signalRange.
 %
 % REFERENCES
 %   Kim, S., Sharma, A., Liu, Y. Y., & Young, S. I. (2022).
@@ -105,6 +110,16 @@ if ~isstruct(opts) || ~isscalar(opts)
     error('NC:InvalidOptions', 'opts must be a scalar structure.');
 end
 
+if isfield(opts,'lagCov') || isfield(opts,'links')
+    if ~all(isfield(opts,{'lagCov','links'})) || ~isempty(setdiff(fieldnames(opts),{'lagCov','links','minLinks'}))
+        error('NC:InvalidOptions','Supply lagCov and links together, optionally with minLinks.')
+    end
+    [EeeT_est,theta_est,rho2_est,info]=pooled_moments(covx,opts.lagCov,opts.links,getOpt(opts,'minLinks',30));
+    return
+end
+if isfield(opts,'lags') || isfield(opts,'minLinks')
+    error('NC:InvalidOptions','Use dates or supply both lagCov and links.')
+end
 %% ---------- Parameters ----------
 params.betaFactor    = getOpt(opts, 'betaFactor', 0.5);
 % Half the former default step because the exact symmetric gradient is 2*S*theta.
@@ -292,7 +307,6 @@ if p==2
     info.pair.usable=~info.pair.noSignal && info.feasiblePSD && info.feasibleDiagonal;
     info.pair.method='supplied';
     info.pair.fallback=pairInfo.assumedEqualResponse;
-    info.pair.seasonal=[];
     if info.pair.fallback, info.pair.method='equal-covariance-only'; end
     info.estimator='Two-product off-diagonal L1 with native response ratio';
     params.pairGainRatio=pairInfo.gainRatio;
@@ -335,88 +349,92 @@ Q=cov(X);
 pair=size(X,2)==2;
 auto=pair && (~isfield(opt,'pairGainRatio') || isempty(opt.pairGainRatio));
 if auto
-    policy=pair_policy(opt);
-    g=seasonal_fit(X,dates);
-    if g.accepted
-        opt.pairGainRatio=g.candidate;
-    elseif strcmp(policy,'equal')
-        warning('NC:SeasonalFallback',...
-            'Seasonal pair held (%s). Assuming equal physical response (k=1).',g.reason);
-        opt.pairGainRatio=1;
-    else
-        error('NC:SeasonalUnsupported','Seasonal pair held (%s). No fallback requested.',g.reason);
+    if ~isempty(setdiff(fieldnames(opt),{'lags','minLinks','pairFallback'}))
+        error('NC:InvalidOptions','Automatic two-product fits accept lags and minLinks.')
     end
+    [E,t,r,info]=pooled_series(X,dates,getOpt(opt,'lags',[1 2 3 7]),getOpt(opt,'minLinks',30));
+else
+    [E,t,r,info]=NC(Q,opt);
 end
-% Passing k directly is equivalent to scaling B by 1/k and fitting k'=1.
-% One unchanged covariance solver handles all branches.
-[E,t,r,info]=NC(Q,opt);
 info.sample=struct('nInput',numel(keep),'nUsed',nnz(keep),'nMissing',nnz(~keep),...
     'firstDate',dates(1),'lastDate',dates(end),'trainingMean',mean(X,1));
-if auto
-    info.pair.seasonal=g;
-    info.pair.fallback=~g.accepted;
-    info.pair.assumedEqualResponse=~g.accepted;
-    if g.accepted
-        info.pair.method='seasonal-amplitude';
-    else
-        info.pair.method='equal-fallback';
+end
+
+function [E,theta,rho2,info]=pooled_series(X,dates,lags,minLinks)
+validateattributes(lags,{'numeric'},{'vector','positive','finite','integer','nonempty'})
+validateattributes(minLinks,{'numeric'},{'scalar','integer','finite','>=',2})
+lags=double(lags(:));
+if numel(unique(lags))~=numel(lags) || any(isinf(X(:)))
+    error('NC:InvalidSeries','Use distinct lags and finite observations or NaN.')
+end
+[y,m,d]=ymd(dates(:));
+day=days(datetime(y,m,d)-datetime(1970,1,1));
+if any(diff(day)<=0), error('NC:InvalidDates','Days must strictly increase.'); end
+L=nan(numel(lags),2); n=zeros(size(lags));
+for j=1:numel(lags)
+    [~,a,b]=intersect(day,day+lags(j));
+    n(j)=numel(a);
+    if n(j)>=minLinks
+        A=X(a,:); B=X(b,:);
+        L(j,:)=sum((A-mean(A,1)).*(B-mean(B,1)),1)/(n(j)-1);
     end
 end
+[E,theta,rho2,info]=pooled_moments(cov(X),L,n,minLinks);
+info.lags=lags;
+info.nUsed=numel(day);
 end
 
-function g=seasonal_fit(X,t)
-% Training calendar only. Annual frequency follows the actual year length.
-yr=year(t); years=unique(yr);ny=numel(years);
-phase=2*pi*(day(t,'dayofyear')-1)./day(datetime(yr,12,31),'dayofyear');
-H=[sin(phase),cos(phase)];
-g=struct('accepted',false,'reason','','candidate',NaN,'years',years,...
-    'nByYear',zeros(ny,1),'amplitude',[NaN NaN],'r2',[NaN NaN],...
-    'phaseDifferenceDeg',NaN,'leaveYearOut',nan(ny,1),'maxFactor',Inf);
-[g.candidate,g.amplitude,g.r2,alignment]=cycle_ratio(X,H);
-if isfinite(alignment),g.phaseDifferenceDeg=acosd(max(-1,min(1,alignment)));end
-for j=1:ny
-    take=yr~=years(j);
-    g.nByYear(j)=nnz(~take);
-    if ny>=3,g.leaveYearOut(j)=cycle_ratio(X(take,:),H(take,:));end
+function [E,theta,rho2,info] = pooled_moments(Q,L,n,minLinks)
+% Input: positive definite sample covariance, lag autocovariances
+% (one row per lag, two columns), and matching calendar link counts.
+% info.lower and info.upper are joint matrix endpoints. Interpolate
+% with a single fraction for all entries, never entry by entry.
+if nargin<4, minLinks=30; end
+validateattributes(Q,{'numeric'},{'real','finite','size',[2 2]})
+validateattributes(L,{'numeric'},{'real','2d','ncols',2,'nonempty'})
+validateattributes(n,{'numeric'},{'vector','finite','integer','nonnegative','numel',size(L,1)})
+validateattributes(minLinks,{'numeric'},{'scalar','integer','finite','>=',2})
+Q=double(Q); L=double(L); n=double(n(:));
+if ~issymmetric(Q) || min(eig(Q))<=0
+    error('NC:InvalidCovariance','Expected a symmetric positive definite Q.')
 end
-if ny>=3 && isfinite(g.candidate) && all(isfinite(g.leaveYearOut))
-    delta=max(abs(log(g.leaveYearOut/g.candidate)));
-    g.maxFactor=exp(delta);
-else
-    delta=Inf;
+E=nan(2); theta=nan(2,1); rho2=theta;
+use=n>=minLinks;
+info=struct('status','insufficient-links','valid',false,'links',n,...
+    'retained',use,'gain',NaN,'pooled',[NaN NaN],'signalRange',[NaN NaN],...
+    'lower',E,'upper',E,'relativeDiameter',NaN,'relativeDiameterPSD',NaN);
+info.pair=struct('status','beta','publicationStatus','unpublished','method','pooled-IVd',...
+    'fallback',false,'assumedEqualResponse',false,'usable',false,'gainRatio',NaN);
+info.p2Underdetermined=true;
+info.physicalErrorIdentified=false;
+info.FitClass='pair-constrained';
+if ~any(use), return; end
+if any(any(~isfinite(L(use,:))))
+    error('NC:InvalidLagMoments','Retained lag moments must be finite.')
 end
-if ny<3
-    g.reason='fewer-than-three-years';
-elseif size(X,1)<90
-    g.reason='fewer-than-90-days';
-elseif any(g.nByYear<20)
-    g.reason='sparse-year';
-elseif ~isfinite(g.candidate) || ~all(isfinite(g.r2)) || ~isfinite(alignment)
-    g.reason='unresolved-amplitude';
-elseif min(g.r2)<0.10
-    g.reason='weak-annual-cycle';
-elseif alignment<cos(pi/6)
-    g.reason='phase-difference';
-elseif ~isfinite(delta) || delta>log(1.25)
-    g.reason='unstable-amplitude-ratio';
-else
-    g.accepted=true;g.reason='accepted';
+g=(n(use)'/sum(n(use)))*L(use,:);
+info.pooled=g;
+if any(g<=0), info.status='nonpositive-pool'; return; end
+k=sqrt(g(2))/sqrt(g(1)); u=[1;k];
+% Q - s*u*u' is PSD exactly when s <= 1/(u'*(Q\u)).
+hi=1/(u'*(Q\u)); lo=g(1);
+if ~isfinite(k) || k<=0 || ~isfinite(hi) || hi<=0 || ~isfinite(k*k)
+    error('NC:DynamicRange','Rescale the observations.')
 end
-end
-
-function [k,amp,r2,co]=cycle_ratio(X,H)
-% Demean both X and the harmonic basis to include an intercept even
-% with seasonally clustered gaps. Use the original positive amplitude ratio.
-k=NaN;amp=[NaN NaN];r2=amp;co=NaN;
-if size(X,1)<6,return;end
-X=X-mean(X,1);H=H-mean(H,1);
-if rcond(H'*H)<1e-7 || any(sum(X.^2,1)==0),return;end
-M=H\X;amp=sqrt(sum(M.^2,1));
-if any(~isfinite(amp)) || any(amp<=sqrt(eps)*std(X,0,1)),return;end
-k=amp(2)/amp(1);
-if ~isfinite(k) || k<=0,k=NaN;return;end
-r2=sum((H*M).^2,1)./sum(X.^2,1);
-co=(M(:,1)'*M(:,2))/prod(amp);
+info.gain=k; info.pair.gainRatio=k;
+info.signalRange=[lo hi];
+scale=(1+k*k)/norm(Q,'fro');
+info.relativeDiameterPSD=hi*scale;
+if lo>hi, info.status='incompatible'; return; end
+s=min(hi,max(lo,Q(1,2)/k));
+theta=sqrt(s)*u;
+E=Q-s*(u*u');
+rho2=theta.^2./diag(Q);
+info.lower=Q-hi*(u*u');
+info.upper=Q-lo*(u*u');
+info.relativeDiameter=(hi-lo)*scale;
+info.valid=true; info.pair.usable=true;
+info.status='ok';
 end
 
 function [u,raw,map,z]=solve_pair(R,divisor,opts,params)
@@ -428,11 +446,11 @@ function [u,raw,map,z]=solve_pair(R,divisor,opts,params)
 implicit=~isfield(opts,'pairGainRatio') || isempty(opts.pairGainRatio);
 if implicit
     if strcmp(pair_policy(opts),'error')
-        error('NC:DatesRequired','A pair covariance alone cannot give seasonal amplitudes. Supply NC(X,dates) or a justified pairGainRatio.');
+        error('NC:DatesRequired','A pair covariance alone has no lag information. Supply NC(X,dates) or a justified pairGainRatio.');
     end
     warning('NC:AssumedEqualResponse', ...
-        ['Covariance-only pair, no seasonal fit available. Assuming k=1. ', ...
-         'Use NC(X,dates) for the default seasonal method or supply opts.pairGainRatio.']);
+        ['Covariance-only pair, no lag information available. Assuming k=1. ', ...
+         'Use NC(X,dates) for the pooled IVd method or supply opts.pairGainRatio.']);
 end
 k=getOpt(opts,'pairGainRatio',1);
 if ~isnumeric(k) || ~isreal(k) || ~isscalar(k) || ~isfinite(k) || k<=0
@@ -789,3 +807,4 @@ info.minEigenvalueBefore = min(eigVals);
 info.minEigenvalueAfter = info.minEigenvalueBefore;
 
 end
+

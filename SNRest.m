@@ -3,7 +3,7 @@ function [N_est, a_est, snr_est, fit] = SNRest(ExxT, Ey2, opts, seriesOptions)
 %   The two-product NC extension is beta (unpublished). The references
 %   below cover the underlying NC and SNR methods.
 %   SNRest(X,dates[,targetVariance[,opts]]) uses the same dated NC fit.
-%   For N=2 this is seasonal by default. Check fit.info.pair.method and
+%   For N=2 pooled IVd is the default (unpublished beta). Check fit.info.pair.method and
 %   fit.info.pair.usable. Fit weights in native input coordinates and
 %   subtract fit.info.sample.trainingMean before applying them to new data.
 %   [N,A] = SNRest(Q,Ey2) preserves the normalized decomposition interface.

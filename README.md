@@ -5,12 +5,12 @@
 MATLAB code for **N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat**, by Hung T. Pham and Seokhyeon Kim.
 
 > [!IMPORTANT]
-> **Two-product NC (N = 2) is beta and unpublished.** The constrained two-product estimator in NC v2 is under evaluation. The published article covers the original NC method. For two products, choose the [seasonal amplitude method](#two-product-nc) or [pooled lagged autocovariances](#pooled-lag-ivd).
+> **Two-product NC (N = 2) is beta and unpublished.** The constrained two-product estimator in NC v2 is under evaluation. The published article covers the original NC method. For two products, use [pooled-lag IVd in NC.m](#two-product-nc).
 
 | Number of products | Status | Recommended call | Example |
 | --- | --- | --- | --- |
 | N ≥ 3 | Published NC method, v1.1.0 solver | `NC(Q)` | [Example_NC.m](Example_NC.m) |
-| N = 2 | **NC v2 beta (unpublished)** | `NC(Xtrain, dates)` | [Example_seasonal.m](Example_seasonal.m) |
+| N = 2 | **NC v2 beta (unpublished)** | `NC(Xtrain, dates)` | [Worked example](#two-product-nc) |
 
 ![What NC does: four products of one signal with no reference, their covariance Q, the NC split of Q into a shared-signal part and an error covariance, and the resulting error SD and weighted-averaging weight of each product](figures/README_hero.png)
 
@@ -45,7 +45,7 @@ Example_NC
 
 Pham, H.T. & Kim, S. (2027). N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat. *Journal of Hydrology*, 682, 136749. https://doi.org/10.1016/j.jhydrol.2026.136749
 
-See [CITATION.cff](CITATION.cff) for the original NC article. If you use the **unpublished two-product beta**, also report the repository commit, the response ratio method and how often the equal-response fallback was used. The article does not report or validate this extension.
+See [CITATION.cff](CITATION.cff) for the original NC article. If you use the **unpublished two-product beta**, also report the repository commit, the gain method, retained lags and link counts. The article does not report or validate this extension.
 
 ## Requirements
 
@@ -66,7 +66,7 @@ See [CITATION.cff](CITATION.cff) for the original NC article. If you use the **u
 
 ### Input and a runnable example
 
-`Q` is a **finite, real, p-by-p covariance matrix**. It should be symmetric and PSD, with nonnegative diagonal entries. For three or more products, arrange matched observations `X` in rows and products in columns, then calculate `Q = cov(X)`. For [two products](#two-product-nc), keep the dates and pass the training series directly so NC can estimate the annual amplitudes.
+`Q` is a **finite, real, p-by-p covariance matrix**. It should be symmetric and PSD, with nonnegative diagonal entries. For three or more products, arrange matched observations `X` in rows and products in columns, then calculate `Q = cov(X)`. For [two products](#two-product-nc), keep the dates and pass the training series directly so NC can estimate the relative gain from lagged autocovariances.
 
 Run this self-contained example from the repository root in MATLAB. The normal random samples are used only to construct the example; NC itself uses the covariance matrix.
 
@@ -114,91 +114,35 @@ Q = cov(Xcommon);
 - `rho2Hat` (`p x 1`): `thetaHat(i)^2 / Qused(i,i)`, the estimated squared signal correlation under the model. `Qused` is the symmetrized, possibly PSD-repaired input. A zero-variance product gives `NaN`. These values are model-based estimates, not correlations measured against an observed truth.
 - `info`: optimization, input-repair and residual-feasibility diagnostics. Inspect these alongside the estimates, as described below.
 
-## Pooled-lag IVd
+## Two-product NC
 
-For two daily products with a persistent common signal, use the separate **unpublished beta** below. The existing seasonal default in `NC(X,dates)` and the published multi-product solver are unchanged.
+**Beta, unpublished.** The dated two-product interface in `NC.m` uses pooled-lag IVd. No other estimator file is required. The published multi-product method is unchanged.
 
 ```matlab
-% X is an N-by-2 matrix of observations and dates is a datetime vector.
-[E,theta,rho2,p] = NC_pooled(X,dates,[1 2 3 7],30);
-if p.valid
-    disp(E)                   % NC point in native units
-    disp(p.lower), disp(p.upper) % joint endpoints
+d = (1:180)';
+dates = datetime(2021,1,1) + days(d);
+X = [sin(d/8)+.3*cos(2*d), 1.2*sin(d/8)+.4*sin(3*d)];
+[E,theta,rho2,info] = NC(X,dates);
+if info.valid
+    disp(E)
+    disp(info.lower)
+    disp(info.upper)
 else
-    disp(p.status)            % no fallback estimate
+    disp(info.status)
 end
 ```
 
-On complete pairs, estimate each lag covariance using matched calendar days and a sample divisor of n-1. Pool the two series separately with link counts as weights, retaining lags with at least 30 links by default. Negative lag terms are retained. Both pooled values must be positive. Their ratio gives the squared gain of product 2 relative to product 1. The first pooled value bounds the signal variance from below in product 1 units. The upper bound follows from a positive semidefinite error matrix. For precomputed inputs see [NC_pooled_moments.m](NC_pooled_moments.m).
+Use two columns and strictly increasing calendar dates. Missing values and gaps are allowed. The default `NC(X,dates,struct('lags',[1 2 3 7],'minLinks',30))` uses complete pairs and sample autocovariances at exact calendar lags. Each retained lag has at least 30 links. The weights are proportional to link counts. Negative terms enter the pool. Both pooled autocovariances must be positive.
 
-The NC point minimises the absolute residual covariance over this segment. Use one interpolation fraction for all matrix entries. The relative diameter is the Frobenius distance between endpoints divided by the Frobenius norm of the observed covariance. These are conditional bounds, not confidence limits. The gain assumes a common stationary signal, a constant positive response ratio and negligible error autocovariances and signal-error cross terms at the retained lags. A narrow range can be misleading if errors persist. Check alternative lags and report retained counts. Insufficient links, a nonpositive pool or incompatible bounds return NaN estimates. Run `test_NC_pooled` for a self-contained check.
+The square root of the second pool divided by the square root of the first estimates the relative gain. The first pool gives a lower bound on the signal variance in product 1 units. Positive semidefiniteness gives the upper bound. The NC point minimises absolute error covariance over this segment. Interpolate between the two endpoint matrices using one common fraction for all entries. The relative diameter is their Frobenius distance divided by the Frobenius norm of the observed covariance.
 
-## Two-product NC
+These bounds assume a common stationary signal, constant positive gains and negligible error autocovariances and signal-error cross terms at the retained lags. Check other lags. Persistent errors can give a narrow, misleading range. The bounds are not confidence intervals. Insufficient links, nonpositive pooled values or incompatible bounds return NaN estimates with a diagnostic status. No automatic fallback occurs for dated pairs.
 
-**NC v2 beta (unpublished).** Two products alone can have the same covariance under different allocations of signal and error. This extension keeps the [NC objective](#how-nc-works) and the default positive semidefinite (PSD) constraint. It adds one condition for two products only.
+For precomputed moments use `NC(Q,struct('lagCov',L,'links',n,'minLinks',30))`. Supply a positive definite 2-by-2 covariance Q, two columns of autocovariances L and a vector n of link counts, one row per lag. Both pooled interfaces return `info.pair.status = 'beta'` and `info.pair.method = 'pooled-IVd'`.
 
-```math
-\theta_2 = k\theta_1, \qquad k = A_2/A_1.
-```
+For a separate fixed-gain comparison, `NC(Q,struct('pairGainRatio',k))` uses a supplied positive ratio without the lag bound. With Q alone the legacy covariance interface warns and assumes equal responses. Specify `pairFallback='error'` to reject that assumption. Neither call estimates a gain from Q alone.
 
-Here `A1` and `A2` are the amplitudes of the annual cycles of the first and second products. NC fits a constant and annual sine and cosine terms on their common training days, accounting for leap years. It uses the ratio to constrain the fit to the full covariance, including the seasonal component. **No reference observations or third product enter the fit.**
-
-### Try the beta
-
-Run the self-contained [example](Example_seasonal.m) from the repository root.
-
-```matlab
-[fit, yMerged] = Example_seasonal();
-disp(fit.info.pair)
-```
-
-For your own data, align the two products, apply quality control and convert them to compatible physical units. Supply only the training period. `Xtrain` has one column per product and one row per date. Use a strictly increasing MATLAB `datetime` vector with at most one row per calendar day. Gaps and `NaN` values are allowed. NC keeps the original dates of jointly valid rows.
-
-```matlab
-[Ehat, thetaHat, rho2Hat, info] = NC(Xtrain, dates);
-disp(info.pair.method)
-disp(info.pair.gainRatio)
-disp(info.pair.seasonal.reason)
-assert(info.pair.usable, 'Check info.pair.reason before merging.')
-```
-
-The default seasonal fit requires all of the following.
-
-- At least 90 common days across at least three calendar years, with at least 20 common days in each represented year.
-- Annual fit R² of at least 0.10 for each product and a phase difference of at most 30°.
-- Every estimate obtained by leaving out one year falls between 0.80 and 1.25 times the full training estimate.
-
-| Input or outcome | `info.pair.method` | Response ratio |
-| --- | --- | --- |
-| Seasonal checks pass | `seasonal-amplitude` | Annual amplitude of product 2 divided by that of product 1 |
-| Seasonal checks fail | `equal-fallback` | Assumes `k = 1` and warns |
-| Only a 2 × 2 covariance is supplied | `equal-covariance-only` | Assumes `k = 1` and warns because dates are unavailable |
-| A positive `opts.pairGainRatio` is supplied | `supplied` | Uses the specified ratio and skips the seasonal fit |
-
-To reject either equal-response fallback, call `NC(Xtrain, dates, struct('pairFallback','error'))` or `NC(Q, struct('pairFallback','error'))`. For a supplied ratio, reverse the product order with `1/k`. If the two input units change by factors `c1` and `c2`, use `k*c2/c1`.
-
-**Interpretation.** The seasonal estimate assumes that the relative annual response also describes the shared signal at other time scales. Product-specific seasonal biases and strong error correlations can violate the assumptions. Equal physical units alone do not justify equal responses. Check `info.pair.fallback`, `info.pair.atPSDLimit` and `info.pair.noSignal`. The flag `info.pair.usable` checks for a nonzero fit and numerical feasibility. Physical identification remains uncertain even if these checks pass.
-
-### Merging and verification
-
-[SNRest.m](SNRest.m) and [SNRopt.m](SNRopt.m) implement [SNR-based merging](https://doi.org/10.1109/TGRS.2021.3107028). The example sets the target variance to the first product's variance on common training days. This choice sets the output scale. Apply the fitted coefficients directly to the original products after subtracting their training means. Applying the ratio again would double the correction.
-
-```matlab
-rows = all(isfinite(Xtrain),2);
-targetVariance = var(Xtrain(rows,1));
-[N, a, snr, fit] = SNRest(Xtrain, dates, targetVariance);
-assert(fit.info.pair.usable)
-u = SNRopt(N, a);
-yMerged = (Xtest - fit.info.sample.trainingMean)*u;
-```
-
-The output contains anomalies. Evaluation rows with missing inputs remain missing. To run the pair tests and compare the N ≥ 3 solver with the v1.1.0 test fixture, use the following commands from the repository root.
-
-```matlab
-addpath('tests')
-test_NC_v2('results')
-test_seasonal('results')
-```
+Run `test_NC_pooled` from the repository root. For comparison with the original solver run `addpath('tests')` followed by `test_NC_v2`.
 
 ## How NC works
 
