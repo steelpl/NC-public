@@ -5,7 +5,7 @@
 MATLAB code for **N-Tuple Collocation for Reference-Free Uncertainty Estimation from Multi-Source Hydrological Data: Beyond Triple Collocation and Three-Cornered Hat**, by Hung T. Pham and Seokhyeon Kim.
 
 > [!IMPORTANT]
-> **Two-product NC (N = 2) is beta and unpublished.** The constrained two-product estimator in NC v2 is under evaluation. The published article covers the original NC method. For two products, start with [the seasonal amplitude example](#two-product-nc).
+> **Two-product NC (N = 2) is beta and unpublished.** The constrained two-product estimator in NC v2 is under evaluation. The published article covers the original NC method. For two products, choose the [seasonal amplitude method](#two-product-nc) or [pooled lagged autocovariances](#pooled-lag-ivd).
 
 | Number of products | Status | Recommended call | Example |
 | --- | --- | --- | --- |
@@ -113,6 +113,25 @@ Q = cov(Xcommon);
 - `thetaHat` (`p x 1`): fitted signal amplitudes, combining each product's gain and the latent signal standard deviation. This is neither a recovered signal time series nor a vector of merging weights. Its overall sign is ambiguous because `thetaHat` and `-thetaHat` give the same rank-one covariance.
 - `rho2Hat` (`p x 1`): `thetaHat(i)^2 / Qused(i,i)`, the estimated squared signal correlation under the model. `Qused` is the symmetrized, possibly PSD-repaired input. A zero-variance product gives `NaN`. These values are model-based estimates, not correlations measured against an observed truth.
 - `info`: optimization, input-repair and residual-feasibility diagnostics. Inspect these alongside the estimates, as described below.
+
+## Pooled-lag IVd
+
+For two daily products with a persistent common signal, use the separate **unpublished beta** below. The existing seasonal default in `NC(X,dates)` and the published multi-product solver are unchanged.
+
+```matlab
+% X is an N-by-2 matrix of observations and dates is a datetime vector.
+[E,theta,rho2,p] = NC_pooled(X,dates,[1 2 3 7],30);
+if p.valid
+    disp(E)                   % NC point in native units
+    disp(p.lower), disp(p.upper) % joint endpoints
+else
+    disp(p.status)            % no fallback estimate
+end
+```
+
+On complete pairs, estimate each lag covariance using matched calendar days and a sample divisor of n-1. Pool the two series separately with link counts as weights, retaining lags with at least 30 links by default. Negative lag terms are retained. Both pooled values must be positive. Their ratio gives the squared gain of product 2 relative to product 1. The first pooled value bounds the signal variance from below in product 1 units. The upper bound follows from a positive semidefinite error matrix. For precomputed inputs see [NC_pooled_moments.m](NC_pooled_moments.m).
+
+The NC point minimises the absolute residual covariance over this segment. Use one interpolation fraction for all matrix entries. The relative diameter is the Frobenius distance between endpoints divided by the Frobenius norm of the observed covariance. These are conditional bounds, not confidence limits. The gain assumes a common stationary signal, a constant positive response ratio and negligible error autocovariances and signal-error cross terms at the retained lags. A narrow range can be misleading if errors persist. Check alternative lags and report retained counts. Insufficient links, a nonpositive pool or incompatible bounds return NaN estimates. Run `test_NC_pooled` for a self-contained check.
 
 ## Two-product NC
 
